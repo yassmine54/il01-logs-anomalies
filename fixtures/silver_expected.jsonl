@@ -1,0 +1,8 @@
+{"event_id":"e001","event_ts":"2026-12-10T10:00:01Z","level":"INFO","service":"auth","message":"Login succeeded","event_date":"2026-12-10","ingest_ms":1796896920000}
+{"event_id":"e002","event_ts":"2026-12-10T10:00:15Z","level":"ERROR","service":"auth","message":"Invalid token","event_date":"2026-12-10","ingest_ms":1796896920000}
+{"event_id":"e003","event_ts":"2026-12-10T10:00:20Z","level":"WARN","service":"payment","message":"Slow response","event_date":"2026-12-10","ingest_ms":1796896920000}
+{"event_id":"e004","event_ts":"2026-12-10T10:00:30Z","level":"ERROR","service":"payment","message":"Timeout","event_date":"2026-12-10","ingest_ms":1796896920000}
+{"event_id":"e005","event_ts":"2026-12-10T10:01:04Z","level":"INFO","service":"auth","message":"Login succeeded","event_date":"2026-12-10","ingest_ms":1796896920000}
+{"event_id":"e006","event_ts":"2026-12-10T10:01:15Z","level":"ERROR","service":"payment","message":"Timeout","event_date":"2026-12-10","ingest_ms":1796896920000}
+{"event_id":"e007","event_ts":"2026-12-10T10:01:22Z","level":"ERROR","service":"payment","message":"Retry exhausted","event_date":"2026-12-10","ingest_ms":1796896920000}
+{"event_id":"e008","event_ts":"2026-12-10T10:01:50Z","level":"INFO","service":"catalog","message":"Product viewed","event_date":"2026-12-10","ingest_ms":1796896920000}

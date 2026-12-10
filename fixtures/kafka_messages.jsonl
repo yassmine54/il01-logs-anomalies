@@ -1,0 +1,10 @@
+{"event_id":"e001","raw_line":"2026-12-10T10:00:01Z INFO auth Login succeeded"}
+{"event_id":"e002","raw_line":"2026-12-10T10:00:15Z ERROR auth Invalid token"}
+{"event_id":"e003","raw_line":"2026-12-10T10:00:20Z WARN payment Slow response"}
+{"event_id":"e004","raw_line":"2026-12-10T10:00:30Z ERROR payment Timeout"}
+{"event_id":"e005","raw_line":"2026-12-10T10:01:04Z INFO auth Login succeeded"}
+{"event_id":"e006","raw_line":"2026-12-10T10:01:15Z ERROR payment Timeout"}
+{"event_id":"e007","raw_line":"2026-12-10T10:01:22Z ERROR payment Retry exhausted"}
+{"event_id":"e008","raw_line":"2026-12-10T10:01:50Z INFO catalog Product viewed"}
+{"event_id":"e002","raw_line":"2026-12-10T10:00:15Z ERROR auth Invalid token"}
+{"event_id":"bad001","raw_line":"invalid log line"}

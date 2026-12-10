@@ -1,0 +1,1 @@
+M4: open Grafana http://localhost:3000, admin / GRAFANA_ADMIN_PASSWORD. Use IL01 Gold datasource. Start against mock_gold_errors_minute, then change to gold_errors_minute. Export dashboard JSON and alert provisioning under grafana/provisioning. Never present MOCK scores as model output.

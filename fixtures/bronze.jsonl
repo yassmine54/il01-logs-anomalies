@@ -1,0 +1,10 @@
+{"raw_json":"{\"event_id\":\"e001\",\"raw_line\":\"2026-12-10T10:00:01Z INFO auth Login succeeded\"}","topic":"logs","partition":0,"offset":0,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"e002\",\"raw_line\":\"2026-12-10T10:00:15Z ERROR auth Invalid token\"}","topic":"logs","partition":0,"offset":1,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"e003\",\"raw_line\":\"2026-12-10T10:00:20Z WARN payment Slow response\"}","topic":"logs","partition":0,"offset":2,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"e004\",\"raw_line\":\"2026-12-10T10:00:30Z ERROR payment Timeout\"}","topic":"logs","partition":0,"offset":3,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"e005\",\"raw_line\":\"2026-12-10T10:01:04Z INFO auth Login succeeded\"}","topic":"logs","partition":0,"offset":4,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"e006\",\"raw_line\":\"2026-12-10T10:01:15Z ERROR payment Timeout\"}","topic":"logs","partition":0,"offset":5,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"e007\",\"raw_line\":\"2026-12-10T10:01:22Z ERROR payment Retry exhausted\"}","topic":"logs","partition":0,"offset":6,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"e008\",\"raw_line\":\"2026-12-10T10:01:50Z INFO catalog Product viewed\"}","topic":"logs","partition":0,"offset":7,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"e002\",\"raw_line\":\"2026-12-10T10:00:15Z ERROR auth Invalid token\"}","topic":"logs","partition":0,"offset":8,"kafka_ts":"2026-12-10T10:02:00Z"}
+{"raw_json":"{\"event_id\":\"bad001\",\"raw_line\":\"invalid log line\"}","topic":"logs","partition":0,"offset":9,"kafka_ts":"2026-12-10T10:02:00Z"}
