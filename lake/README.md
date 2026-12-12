@@ -64,3 +64,12 @@ M2| numInputRows = 0
 
 PS C:\Users\DXB\Desktop\il01-logs-anomalies> rtement du commit S3A (écritures concurrentes, rename) n'est pas évalué ici.
 - Capture de la console MinIO : à ajouter.
+## Segment 3 : Hudi Silver et Gold
+Code : `lake/hudi_io.py`, test : `lake/test_hudi.py` (écrit sous `s3a://lake/dev/m2/hudi_<date>`).
+- Silver `logs_parsed` : MERGE_ON_READ, clé event_id, precombine ingest_ms, partition event_date
+- Gold `errors_minute` : COPY_ON_WRITE, clé window_id, precombine updated_at_ms, partition event_date
+Résultats réels : Silver 8 lignes (4 erreurs), Gold 5 lignes (4 erreurs au total), counts stables après
+chaque upsert, 4 deltacommits et fichiers log MoR, lecture incrémentale limitée aux lignes modifiées.
+Config observée (hoodie.properties) : record.merge.mode=EVENT_TIME_ORDERING.
+Observation : rejouer une version à precombine inférieur ne remplace pas la version récente.
+Limites : S3A (commit non atomique), écritures concurrentes non testées.
