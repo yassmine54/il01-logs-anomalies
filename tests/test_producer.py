@@ -1,10 +1,12 @@
 import contextlib
 import io
 import json
+import os
 import re
 import signal
+import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from ingestion import producer as p
@@ -201,9 +203,13 @@ class MainTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             p.main(["--count", "0"])
 
-    def test_requires_count(self):
+    def test_count_and_duration_are_exclusive(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            p.main([])
+            p.main(["--count", "5", "--duration", "10"])
+
+    def test_replay_rejects_count(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            p.main(["--mode", "replay", "--count", "5"])
 
     def test_exit_0_when_everything_is_acknowledged(self):
         fake = FakeProducer()
@@ -249,6 +255,195 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 130)
         self.assertEqual(fake.pending, [])              # flush appele : plus rien en attente
         self.assertIn("envoyes=3 acquittes=3", out)
+
+
+class FakeClock:
+    """Horloge simulee : sleep() fait avancer le temps, aucun vrai delai."""
+
+    def __init__(self, start):
+        self.now = start
+        self.sleeps = 0
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps += 1
+        self.now += timedelta(seconds=seconds)
+
+
+def run_clock(mode, duration, start=START, seed=42, report_every=0):
+    fake, clock, logs = FakeProducer(), FakeClock(start), []
+    pub = p.Publisher(fake, log=logs.append)
+    p.run_continuous(pub, mode, seed, "run", duration, now_fn=clock, sleep_fn=clock.sleep,
+                     report_every=report_every)
+    return fake, pub, clock, logs
+
+
+def lines_of(fake):
+    return [json.loads(c["value"])["raw_line"] for c in fake.calls]
+
+
+class ContinuousTests(unittest.TestCase):
+    def test_never_sends_an_event_from_the_future(self):
+        fake, _, clock, _ = run_clock("normal", 150, start=START + timedelta(seconds=20))
+        for line in lines_of(fake):
+            ts = datetime.strptime(line[:20], p.TS_FORMAT).replace(tzinfo=timezone.utc)
+            self.assertLessEqual(ts, clock.now)
+
+    def test_sends_the_elapsed_part_of_the_current_minute_immediately(self):
+        fake, _, _, _ = run_clock("normal", 0.5, start=START + timedelta(seconds=59))
+        expected = [e for e in p.generator.generate_minute(START, 42, "normal", "run")
+                    if e["raw_line"][:19] <= "2026-12-10T10:00:59"]
+        self.assertEqual(len(fake.calls), len(expected))
+
+    def test_runs_exactly_for_the_requested_duration(self):
+        _, _, clock, _ = run_clock("normal", 120)
+        self.assertGreaterEqual((clock.now - START).total_seconds(), 120)
+        self.assertLess((clock.now - START).total_seconds(), 121)
+
+    def test_two_full_minutes_have_normal_volumes(self):
+        fake, _, _, _ = run_clock("normal", 125)   # minutes 10:00 et 10:01 completes
+        by_minute = {}
+        for line in lines_of(fake):
+            m = re.match(PATTERN, line)
+            self.assertIsNotNone(m, line)
+            by_minute.setdefault(line[:16], 0)
+            by_minute[line[:16]] += 1
+        self.assertEqual(sorted(by_minute)[:2], ["2026-12-10T10:00", "2026-12-10T10:01"])
+        for minute in ("2026-12-10T10:00", "2026-12-10T10:01"):
+            self.assertTrue(45 <= by_minute[minute] <= 105, by_minute)
+
+    def test_spike_mode_makes_payment_fail_in_every_minute(self):
+        fake, pub, _, _ = run_clock("spike", 125)
+        payment = [l for l in lines_of(fake) if l[:16] == "2026-12-10T10:00" and " payment " in l]
+        self.assertEqual(len(payment), 30)
+        self.assertEqual(sum(" ERROR " in l for l in payment), 25)
+        others = [l for l in lines_of(fake) if l[:16] == "2026-12-10T10:00" and " payment " not in l]
+        self.assertLess(sum(" ERROR " in l for l in others), 10)   # auth + catalog restent normaux
+
+    def test_same_seed_gives_the_same_stream_and_event_ids_are_unique(self):
+        a, _, _, _ = run_clock("normal", 130)
+        b, _, _, _ = run_clock("normal", 130)
+        self.assertEqual([c["value"] for c in a.calls], [c["value"] for c in b.calls])
+        keys = [c["key"] for c in a.calls]
+        self.assertEqual(len(keys), len(set(keys)))
+
+    def test_periodic_counters_are_logged(self):
+        _, _, _, logs = run_clock("normal", 35, report_every=10)
+        stats = [l for l in logs if l.startswith("[stats]")]
+        self.assertGreaterEqual(len(stats), 3)
+        self.assertIn("payment=", stats[-1])
+        self.assertIn("acquittes=", stats[-1])
+
+    def test_no_report_when_disabled(self):
+        _, _, _, logs = run_clock("normal", 35, report_every=0)
+        self.assertEqual([l for l in logs if l.startswith("[stats]")], [])
+
+
+class PublisherStatsTests(unittest.TestCase):
+    def test_counts_volume_and_errors_per_service(self):
+        pub = p.Publisher(FakeProducer(), log=lambda t: None)
+        pub.publish({"event_id": "a", "raw_line": "2026-12-10T10:00:01Z ERROR payment Timeout"})
+        pub.publish({"event_id": "b", "raw_line": "2026-12-10T10:00:02Z INFO payment Ok"})
+        pub.publish({"event_id": "c", "raw_line": "invalid log line"})
+        self.assertEqual(pub.by_service["payment"], 2)
+        self.assertEqual(pub.errors_by_service["payment"], 1)
+        self.assertEqual(pub.by_service["(invalide)"], 1)
+        self.assertIn("payment=2(err 1)", pub.stats_line())
+
+
+class ReplayTests(unittest.TestCase):
+    FIXTURE = p.DEFAULT_REPLAY_FILE
+
+    def write(self, text):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8")
+        handle.write(text)
+        handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        return handle.name
+
+    def test_replays_the_fixture_as_is_including_duplicate_and_invalid_line(self):
+        fake = FakeProducer()
+        pub = p.Publisher(fake, log=lambda t: None)
+        self.assertEqual(p.send_replay(pub, self.FIXTURE), 10)
+        keys = [c["key"] for c in fake.calls]
+        self.assertEqual(len(keys), 10)
+        self.assertEqual(keys.count("e002"), 2)           # le doublon est conserve
+        self.assertIn("bad001", keys)                      # la ligne invalide est conservee
+        bad = [json.loads(c["value"]) for c in fake.calls if c["key"] == "bad001"][0]
+        self.assertEqual(bad["raw_line"], "invalid log line")
+        self.assertEqual(keys[:3], ["e001", "e002", "e003"])  # ordre du fichier
+
+    def test_blank_lines_are_ignored(self):
+        path = self.write('{"event_id":"x","raw_line":"y"}\n\n{"event_id":"z","raw_line":"w"}\n')
+        self.assertEqual(len(p.read_replay(path)), 2)
+
+    def test_broken_json_is_refused_with_the_line_number(self):
+        path = self.write('{"event_id":"x","raw_line":"y"}\n{oops\n')
+        with self.assertRaisesRegex(ValueError, "ligne 2"):
+            p.read_replay(path)
+
+    def test_envelope_without_event_id_is_refused(self):
+        with self.assertRaises(ValueError):
+            p.read_replay(self.write('{"raw_line":"y"}\n'))
+
+    def test_empty_file_is_refused(self):
+        with self.assertRaises(ValueError):
+            p.read_replay(self.write(""))
+
+
+class ModesMainTests(unittest.TestCase):
+    def run_main(self, fake, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(p, "build_producer", return_value=fake), \
+                mock.patch.object(p, "check_topic", return_value=3), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = p.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_replay_exit_0_and_ten_acks(self):
+        fake = FakeProducer()
+        code, out, _ = self.run_main(fake, ["--mode", "replay"])
+        self.assertEqual(code, 0)
+        self.assertIn("envoyes=10 acquittes=10 echecs=0 restants=0", out)
+        self.assertIn("(invalide)=1", out)
+
+    def test_replay_exit_1_when_delivery_fails(self):
+        code, _, _ = self.run_main(FakeProducer(fail_all=True), ["--mode", "replay"])
+        self.assertEqual(code, 1)
+
+    def test_replay_missing_file_exits_1_without_touching_kafka(self):
+        with mock.patch.object(p, "build_producer", side_effect=AssertionError("kafka touche")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(p.main(["--mode", "replay", "--file", "/nope/missing.jsonl"]), 1)
+
+    def test_finite_spike_sends_the_requested_count(self):
+        fake = FakeProducer()
+        code, out, _ = self.run_main(fake, ["--mode", "spike", "--count", "20"])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(fake.calls), 20)
+
+    def test_continuous_stops_after_duration_with_exit_0(self):
+        fake, clock = FakeProducer(), FakeClock(START)
+        with mock.patch.object(p, "utc_now", clock), mock.patch.object(p.time, "sleep", clock.sleep):
+            code, out, _ = self.run_main(fake, ["--mode", "normal", "--duration", "70", "--report-every", "0"])
+        self.assertEqual(code, 0)
+        self.assertGreater(len(fake.calls), 45)
+        self.assertIn("Mode continu (normal)", out)
+
+    def test_continuous_interruption_exits_130_after_flush(self):
+        class Interrupting(FakeProducer):
+            def produce(self, *args, **kwargs):
+                if len(self.calls) == 5:
+                    raise KeyboardInterrupt
+                return super().produce(*args, **kwargs)
+
+        fake, clock = Interrupting(), FakeClock(START + timedelta(seconds=59))
+        with mock.patch.object(p, "utc_now", clock), mock.patch.object(p.time, "sleep", clock.sleep):
+            code, out, _ = self.run_main(fake, ["--mode", "normal"])
+        self.assertEqual(code, 130)
+        self.assertEqual(fake.pending, [])
 
 
 if __name__ == "__main__":
