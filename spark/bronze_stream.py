@@ -8,6 +8,7 @@ ap.add_argument("--out", default=BRONZE)                  # défaut = chemin LIV
 ap.add_argument("--checkpoint", default=BRONZE_CHECKPOINT)
 ap.add_argument("--once", action="store_true")            # traite tout le disponible puis s'arrête
 ap.add_argument("--run-seconds", type=int, default=0)     # démo : tourne N secondes puis arrêt propre
+ap.add_argument("--starting-offsets", default="earliest")   # "latest" pour les tests d'integration
 args = ap.parse_args()
 
 spark = (SparkSession.builder.appName("bronze")
@@ -16,7 +17,7 @@ spark = (SparkSession.builder.appName("bronze")
 raw = (spark.readStream.format("kafka")
        .option("kafka.bootstrap.servers", os.environ["KAFKA_BOOTSTRAP"])
        .option("subscribe", TOPIC)
-       .option("startingOffsets", "earliest")
+       .option("startingOffsets", args.starting_offsets)
        .option("failOnDataLoss", "true")
        .load())
 
