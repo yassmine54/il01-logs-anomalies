@@ -12,6 +12,8 @@ from shared.contract import SILVER_DDL, GOLD_DDL
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--base", default="s3a://lake/dev/m2/hudi_" + time.strftime("%Y%m%d%H%M%S"))
+ap.add_argument("--skip-old-replay", action="store_true",
+                help="ne pas rejouer une version a precombine inferieur (test de compaction)")
 args = ap.parse_args()
 S_PATH = args.base + "/logs_parsed"
 G_PATH = args.base + "/errors_minute"
@@ -85,7 +87,7 @@ ids = [r["event_id"] for r in inc.select("event_id").collect()]
 check("incremental = seulement e003", ids == ["e003"], f"({ids})")
 
 # plusieurs deltas MoR
-for eid, plus in (("e004", 2000), ("e005", 3000)):
+for eid, plus in (("e004", 2000), ("e005", 3000), ("e006", 4000)):
     d = (silver.filter(F.col("event_id") == eid)
          .withColumn("message", F.concat(F.col("message"), F.lit(" v2")))
          .withColumn("ingest_ms", F.col("ingest_ms") + plus))
@@ -101,11 +103,15 @@ check("deltacommits >= 4", ext.get("deltacommit", 0) >= 4)
 check("fichiers log (deltas) presents", nlogs >= 1)
 
 # observation : que devient une ecriture avec precombine INFERIEUR ? (non assert)
-write_silver(silver.filter("event_id = 'e003'"), S_PATH)
-snap = read_silver(spark, S_PATH)
-check("silver count stable apres replay ancien = 8", snap.count() == 8)
-print("M2| OBS replay precombine inferieur -> e003.message =",
-      snap.filter("event_id = 'e003'").first()["message"])
+# observation : que devient une ecriture avec precombine INFERIEUR ? (non assert)
+if not args.skip_old_replay:
+    write_silver(silver.filter("event_id = 'e003'"), S_PATH)
+    snap = read_silver(spark, S_PATH)
+    check("silver count stable apres replay ancien = 8", snap.count() == 8)
+    print("M2| OBS replay precombine inferieur -> e003.message =",
+          snap.filter("event_id = 'e003'").first()["message"])
+else:
+    print("M2| OBS replay ancien saute (--skip-old-replay)")
 
 # ---------- GOLD (COPY_ON_WRITE) ----------
 write_gold(gold, G_PATH)

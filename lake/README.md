@@ -65,11 +65,25 @@ M2| numInputRows = 0
 PS C:\Users\DXB\Desktop\il01-logs-anomalies> rtement du commit S3A (écritures concurrentes, rename) n'est pas évalué ici.
 - Capture de la console MinIO : à ajouter.
 ## Segment 3 : Hudi Silver et Gold
-Code : `lake/hudi_io.py`, test : `lake/test_hudi.py` (écrit sous `s3a://lake/dev/m2/hudi_<date>`).
+Code : `lake/hudi_io.py` ; test : `lake/test_hudi.py` (écrit sous `s3a://lake/dev/m2/hudi_<date>`).
 - Silver `logs_parsed` : MERGE_ON_READ, clé event_id, precombine ingest_ms, partition event_date
 - Gold `errors_minute` : COPY_ON_WRITE, clé window_id, precombine updated_at_ms, partition event_date
-Résultats réels : Silver 8 lignes (4 erreurs), Gold 5 lignes (4 erreurs au total), counts stables après
-chaque upsert, 4 deltacommits et fichiers log MoR, lecture incrémentale limitée aux lignes modifiées.
-Config observée (hoodie.properties) : record.merge.mode=EVENT_TIME_ORDERING.
-Observation : rejouer une version à precombine inférieur ne remplace pas la version récente.
-Limites : S3A (commit non atomique), écritures concurrentes non testées.
+Résultats : Silver 8 lignes (4 erreurs), Gold 5 lignes (4 erreurs au total), counts stables après
+chaque upsert, deltacommits et fichiers log MoR, lecture incrémentale limitée aux lignes modifiées.
+Config observée : hoodie.record.merge.mode=EVENT_TIME_ORDERING.
+
+## Segment 4 : compaction et cleaner (tests en dev)
+CLI : `bash scripts/spark_submit.sh lake/maintenance.py compact|purge` (code de sortie non nul en cas d'erreur).
+- Compaction Silver (5 deltacommits) : plan REQUESTED puis COMPLETED, nouvel instant commit,
+  count 8 et checksum identiques avant et après.
+- Cleaner (KEEP_LATEST_FILE_VERSIONS=1, option de test) : Silver 5 fichiers supprimés (7 à 2),
+  Gold 1 fichier supprimé (3 à 2), count et checksum inchangés, instants clean dans la timeline.
+
+## Limites connues
+- Réécrire une clé avec un ingest_ms plus ancien : la compaction a fait revenir la ligne à l'ancienne
+  version (observé sur 2 bases, cause non identifiée). ingest_ms doit croître pour une même clé.
+- Politique 48 h (KEEP_LATEST_BY_HOURS) : appelée sans erreur mais aucune suppression observée en test ;
+  non démontrée (nécessiterait des fichiers de plus de 48 h).
+- Chemins live non testés ; `compact` renvoie un code non nul si Silver n'existe pas encore.
+- Tests sur fixtures, chemins dev. S3A : commit non atomique. Écritures concurrentes non testées.
+- Image MinIO : miroir non officiel (voir plus haut).

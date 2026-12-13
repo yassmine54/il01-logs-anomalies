@@ -1,7 +1,7 @@
 """CLI de maintenance Hudi (M2) : compact (Silver MoR) et purge (cleaner).
 
 Appele par M4 sans option en live :  bash scripts/spark_submit.sh lake/maintenance.py compact
-Options --silver-path / --gold-path / --retain-commits : TESTS DEV uniquement.
+Options --silver-path / --gold-path / --retain-commits / --keep-versions : TESTS DEV uniquement.
 Sortie non nulle en cas d'erreur.
 """
 import argparse
@@ -88,29 +88,39 @@ def compact(spark, silver_path):
     log("compact OK : meme count et meme checksum")
 
 
-def purge(spark, silver_path, gold_path, hours, retain_commits=None):
+def purge(spark, silver_path, gold_path, hours, retain_commits=None, keep_versions=None):
     # Le cleaner ne touche que ces deux tables Hudi : jamais Bronze ni les checkpoints.
     targets = [("logs_parsed", silver_path, read_silver), ("errors_minute", gold_path, read_gold)]
     for name, path, reader in targets:
         spark.sql(f"CREATE TABLE IF NOT EXISTS {name} USING HUDI LOCATION '{path}'")
+        loc = [r for r in rows(spark.sql(f"DESCRIBE TABLE EXTENDED {name}"))
+               if r.get("col_name") == "Location"]
+        log(f"table {name} : location catalogue =", loc[0]["data_type"] if loc else "?",
+            "| chemin demande =", path)
 
         df0 = reader(spark, path)
         cols = business_cols(df0)
         n0, h0 = fingerprint(df0, cols)
         files0 = [f for f in list_files(spark, path) if "/.hoodie/" not in f]
         log(f"purge {name} avant : count={n0} checksum={h0} fichiers_donnees={len(files0)}")
+        log(f"timeline {name} avant =", ext_count(timeline(spark, path)))
 
-        if retain_commits is None:
-            sql = (f"CALL run_clean(table => '{name}', clean_policy => 'KEEP_LATEST_BY_HOURS', "
-                   f"hours_retained => {hours})")
-        else:
+        if keep_versions is not None:
+            sql = (f"CALL run_clean(table => '{name}', clean_policy => 'KEEP_LATEST_FILE_VERSIONS', "
+                   f"file_versions_retained => {keep_versions})")
+        elif retain_commits is not None:
             sql = (f"CALL run_clean(table => '{name}', clean_policy => 'KEEP_LATEST_COMMITS', "
                    f"retain_commits => {retain_commits})")
+        else:
+            sql = (f"CALL run_clean(table => '{name}', clean_policy => 'KEEP_LATEST_BY_HOURS', "
+                   f"hours_retained => {hours})")
+        log("sql =", sql)
         res = rows(spark.sql(sql))
         log(f"run_clean {name} ->", res)
 
         files1 = [f for f in list_files(spark, path) if "/.hoodie/" not in f]
         n1, h1 = fingerprint(reader(spark, path), cols)
+        log(f"timeline {name} apres =", ext_count(timeline(spark, path)))
         log(f"purge {name} apres : count={n1} checksum={h1} fichiers_donnees={len(files1)}"
             f" (supprimes={len(files0) - len(files1)})")
         if (n0, h0) != (n1, h1):
@@ -127,6 +137,8 @@ def main():
     ap.add_argument("--hours", type=int, default=48, help="retention du cleaner (48 par defaut)")
     ap.add_argument("--retain-commits", type=int, default=None,
                     help="TEST DEV uniquement : politique KEEP_LATEST_COMMITS")
+    ap.add_argument("--keep-versions", type=int, default=None,
+                    help="TEST DEV uniquement : politique KEEP_LATEST_FILE_VERSIONS")
     a = ap.parse_args()
 
     spark = get_spark("m2-maintenance")
@@ -136,9 +148,9 @@ def main():
         if a.action == "compact":
             compact(spark, a.silver_path)
         else:
-            purge(spark, a.silver_path, a.gold_path, a.hours, a.retain_commits)
+            purge(spark, a.silver_path, a.gold_path, a.hours, a.retain_commits, a.keep_versions)
     except Exception as e:
-        log("ERREUR :", repr(e))
+        log("ERREUR :", type(e).__name__, str(e)[:1500])
         spark.stop()
         sys.exit(1)
     spark.stop()
