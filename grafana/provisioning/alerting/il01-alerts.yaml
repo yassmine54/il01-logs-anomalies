@@ -6,7 +6,7 @@ groups:
       interval: 1m
       rules:
         - uid: eg6yh5teixkhsc
-          title: Application Anomaly Detected — MOCK
+          title: Application Anomaly Detected — IL01
           condition: C
           data:
             - refId: A
@@ -20,7 +20,7 @@ groups:
                 intervalMs: 1000
                 maxDataPoints: 43200
                 rawQuery: true
-                rawSql: "SELECT\r\n    NOW() AS \"time\",\r\n    COUNT(*) AS value\r\nFROM mock_gold_errors_minute\r\nWHERE is_anomaly = TRUE\r\n  AND minute_start >= NOW() - INTERVAL '15 minutes'\r\n  AND minute_start <= NOW();"
+                rawSql: "SELECT\r\n    NOW() AS \"time\",\r\n    COUNT(*) AS value\r\nFROM gold_errors_minute\r\nWHERE is_anomaly = TRUE\r\n  AND minute_start >= NOW() - INTERVAL '15 minutes'\r\n  AND minute_start <= NOW();"
                 refId: A
                 sql:
                     columns:

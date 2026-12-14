@@ -18,7 +18,7 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
-  "id": 1,
+  "id": null,
   "links": [],
   "panels": [
     {
@@ -84,7 +84,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT SUM(error_count) AS \"Total Errors\"\r\nFROM mock_gold_errors_minute\r\nWHERE $__timeFilter(minute_start);",
+          "rawSql": "SELECT SUM(error_count) AS \"Total Errors\"\r\nFROM gold_errors_minute\r\nWHERE $__timeFilter(minute_start);",
           "refId": "A",
           "sql": {
             "columns": [
@@ -172,7 +172,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT ROUND(\r\n    100.0 * SUM(error_count) /\r\n    NULLIF(SUM(total_count), 0), 2\r\n) AS \"Error Rate\"\r\nFROM mock_gold_errors_minute\r\nWHERE $__timeFilter(minute_start);",
+          "rawSql": "SELECT ROUND(\r\n    100.0 * SUM(error_count) /\r\n    NULLIF(SUM(total_count), 0), 2\r\n) AS \"Error Rate\"\r\nFROM gold_errors_minute\r\nWHERE $__timeFilter(minute_start);",
           "refId": "A",
           "sql": {
             "columns": [
@@ -259,7 +259,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT SUM(total_count) AS \"Total Logs\"\r\nFROM mock_gold_errors_minute\r\nWHERE $__timeFilter(minute_start);",
+          "rawSql": "SELECT SUM(total_count) AS \"Total Logs\"\r\nFROM gold_errors_minute\r\nWHERE $__timeFilter(minute_start);",
           "refId": "A",
           "sql": {
             "columns": [
@@ -302,7 +302,7 @@
             "barAlignment": 0,
             "barWidthFactor": 0.6,
             "drawStyle": "line",
-            "fillOpacity": 15,
+            "fillOpacity": 10,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
@@ -372,7 +372,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\r\n    minute_start AS \"time\",\r\n    error_count AS value,\r\n    service AS metric\r\nFROM mock_gold_errors_minute\r\nWHERE $__timeFilter(minute_start)\r\nORDER BY minute_start, service;",
+          "rawSql": "SELECT\r\n    minute_start AS \"time\",\r\n    SUM(CASE WHEN service = 'auth'\r\n        THEN error_count ELSE 0 END) AS \"Auth\",\r\n    SUM(CASE WHEN service = 'payment'\r\n        THEN error_count ELSE 0 END) AS \"Payment\",\r\n    SUM(CASE WHEN service = 'catalog'\r\n        THEN error_count ELSE 0 END) AS \"Catalog\"\r\nFROM gold_errors_minute\r\nWHERE $__timeFilter(minute_start)\r\nGROUP BY minute_start\r\nORDER BY minute_start;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -481,7 +481,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\r\n    service,\r\n    SUM(error_count) AS \"Errors\"\r\nFROM mock_gold_errors_minute\r\nWHERE $__timeFilter(minute_start)\r\nGROUP BY service\r\nORDER BY \"Errors\" DESC;",
+          "rawSql": "SELECT\r\n    service,\r\n    SUM(error_count) AS \"Errors\"\r\nFROM gold_errors_minute\r\nWHERE $__timeFilter(minute_start)\r\nGROUP BY service\r\nORDER BY \"Errors\" DESC;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -564,7 +564,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\r\n    minute_start AS \"Time\",\r\n    service AS \"Service\",\r\n    error_count AS \"Errors\",\r\n    ROUND((error_rate * 100)::numeric, 2) AS \"Error Rate (%)\",\r\n    anomaly_score AS \"Anomaly Score\",\r\n    model_version AS \"Model\"\r\nFROM mock_gold_errors_minute\r\nWHERE is_anomaly = TRUE\r\n  AND $__timeFilter(minute_start)\r\nORDER BY minute_start DESC;",
+          "rawSql": "SELECT\r\n    minute_start AS \"Time\",\r\n    service AS \"Service\",\r\n    error_count AS \"Errors\",\r\n    ROUND((error_rate * 100)::numeric, 2) AS \"Error Rate (%)\",\r\n    anomaly_score AS \"Anomaly Score\",\r\n    model_version AS \"Model\"\r\nFROM gold_errors_minute\r\nWHERE is_anomaly = TRUE\r\n  AND $__timeFilter(minute_start)\r\nORDER BY minute_start DESC;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -590,20 +590,20 @@
     }
   ],
   "preload": false,
-  "refresh": "30s",
   "schemaVersion": 40,
   "tags": [],
   "templating": {
     "list": []
   },
   "time": {
-    "from": "now-1h",
+    "from": "now-24h",
     "to": "now"
   },
   "timepicker": {},
-  "timezone": "browser",
-  "title": "IL-01 — Application Logs & Anomaly Detection",
+  "timezone": "utc",
+  "title": "IL-01 \u2014 Application Logs & Anomaly Detection",
   "uid": "dg6ydnsez9ibkc",
-  "version": 8,
-  "weekStart": ""
+  "version": 22,
+  "weekStart": "",
+  "refresh": "30s"
 }

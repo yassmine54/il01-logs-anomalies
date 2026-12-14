@@ -31,3 +31,81 @@ No `docker compose down -v` unless team explicitly agrees to destroy all data; `
 
 ## Validation scope
 Fixture tests, JSON/YAML parsing and Python syntax can be checked without Docker. Image builds, startup, Maven resolution, Hudi/MoR/S3A interactions, Airflow DAGs and Grafana not runtime-tested in generation environment. Check versions from `scripts/smoke_spark.py`; Hadoop must be 3.3.4. Validate all services on team machine before distribution of a final release.
+
+## Final deployment
+
+### Prerequisites
+
+- Docker and Docker Compose
+- Git
+- Recommended development resources:
+  4 CPU cores and 16 GB RAM
+
+### Start the platform
+
+Copy `.env.example` to `.env` and configure
+development passwords before the first deployment.
+
+Ensure RUN_PIPELINE=1, then execute:
+
+    docker compose up -d --build
+
+Verify the services:
+
+    docker compose ps -a
+
+### Application interfaces
+
+| Service | Address |
+|---|---|
+| Airflow | http://localhost:8080 |
+| Grafana | http://localhost:3000 |
+| MinIO | http://localhost:9001 |
+| Kafka | localhost:9092 |
+
+When using GitHub Codespaces, access the web interfaces
+through private forwarded ports.
+
+### Airflow administration
+
+Retrieve the initial administrator password privately:
+
+    docker compose exec airflow cat /opt/airflow/standalone_admin_password.txt
+
+The platform contains two production pipeline DAGs:
+
+- il01_analytics: every five minutes
+- il01_daily: daily incident reporting, compaction and cleaning
+
+Check their execution:
+
+    docker compose exec airflow airflow dags list-runs -d il01_analytics
+    docker compose exec airflow airflow dags list-runs -d il01_daily
+
+### Simulate an incident
+
+    docker compose exec producer python ingestion/producer.py --mode spike --duration 90 --seed 2026
+
+The KMeans model scores completed minute windows.
+After analytics and publication, detected anomalies
+are displayed in Grafana and can trigger an alert.
+
+### Stop the platform safely
+
+    docker compose stop
+
+Do not delete persistent volumes unless a complete
+data reset is explicitly intended.
+
+### Known limitations
+
+- Single-node educational architecture.
+- Aggregations are recomputed from Silver within
+  Structured Streaming microbatch processing.
+- No native stateful window aggregation with watermarks.
+- Grafana may require a wider time range in Codespaces.
+- MinIO uses an unofficial mirrored container image.
+- A clean-volume deployment remains to be validated.
+- Hudi cleaning removes obsolete file versions rather
+  than deleting historical application log records.
+

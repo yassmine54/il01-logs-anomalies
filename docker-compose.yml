@@ -50,6 +50,7 @@ services:
     entrypoint: [/bin/bash, -ec]
     command: ['/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic logs --partitions 3 --replication-factor 1 --config retention.ms=604800000']
   minio:
+
     image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
     command: server /data --console-address :9001
     environment:
@@ -106,7 +107,7 @@ services:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
       AIRFLOW__CORE__DAGS_FOLDER: /workspace/dags
       AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
-      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'False'
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'True'
       AIRFLOW__CORE__PARALLELISM: 2
       AIRFLOW__CORE__DEFAULT_POOL_TASK_SLOT_COUNT: 1
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: 'False'
@@ -114,7 +115,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       minio-init: {condition: service_completed_successfully}
-    command: [standalone]
+    command: [bash, /workspace/scripts/start_airflow.sh]
   grafana:
     image: grafana/grafana:11.4.0
     ports: ['127.0.0.1:3000:3000']
